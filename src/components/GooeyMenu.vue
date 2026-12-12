@@ -82,6 +82,16 @@ export default defineComponent({
 
     const keyDownEvent = async (e: KeyboardEvent) => {
       if (!isLock.value && (e.key === 'Enter' || e.key === 'Escape')) {
+        if (document.querySelector('.easy-dialog-main')) {
+          return
+        }
+        if (
+          e.key === 'Enter' &&
+          e.target instanceof Element &&
+          e.target.closest('button, input, textarea, select, a, [contenteditable], [role="button"]')
+        ) {
+          return
+        }
         e.preventDefault()
         store.updateIsLock(true)
       }

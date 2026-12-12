@@ -317,6 +317,7 @@ export default defineComponent({
     }
 
     const submit = () => {
+      const isAddMode = !editId.value
       if (editId.value) {
         store.editComponent({
           ...state.formData,
@@ -334,7 +335,7 @@ export default defineComponent({
         boxShadow: store.global.background.includes('http') ? '' : DEFAULT_SETTING.boxShadow
       }
       updateComponentSetting()
-      if (store.isLock) {
+      if (isAddMode && store.isLock) {
         store.updateIsLock(false)
         ElNotification({
           title: t('提示'),
