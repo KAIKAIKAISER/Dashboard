@@ -3,6 +3,8 @@ export default {
   formData: {
     weatherMode: 1,
     cityName: '',
+    amapKey: '',
+    showHumidity: true,
     animationIcon: true,
     duration: 120,
     position: 5,
@@ -54,6 +56,21 @@ export default {
         label: '动画图标',
         type: 'switch',
         tips: '默认使用含动画的ICON，若想提高性能可关闭使用静态ICON'
+      },
+      amapKey: {
+        label: '高德API Key',
+        type: 'input',
+        attrs: {
+          placeholder: '可选，填写高德Web服务Key可直连官方天气并获取湿度',
+          clearable: true,
+          showPassword: true
+        },
+        tips: 'amapKeyTips'
+      },
+      showHumidity: {
+        label: '显示湿度',
+        type: 'switch',
+        tips: 'showHumidityTips'
       },
       duration: {
         label: '刷新频率',

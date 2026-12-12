@@ -265,6 +265,11 @@
   "自动获取(IP)": "IP address",
   "手动输入": "Enter",
   "动画图标": "Animation",
+  "高德API Key": "Amap API Key",
+  "显示湿度": "Show Humidity",
+  "湿度": "Humidity",
+  "amapKeyTips": "Optional Amap Web Service API Key to fetch official live weather and humidity directly; leave blank to use default API",
+  "showHumidityTips": "Display relative humidity on the weather widget (requires an Amap API Key)",
 
   "baseFontSizeTips": "The font size of the component is based on em units.",
   "textShadowTips": "Based on CSS3 - text-shadow",

@@ -67,5 +67,7 @@
   "iframeRefreshTips": "Iframe刷新时间，设置为0时不刷新，单位为分钟",
   "iframeCacheTips": "开启后在交互行为弹窗关闭时不会摧毁节点，再次打开复用节点，防止重复加载Iframe",
   "disabledDragTips": "开启后将无法通过拖拽更改图标顺序",
-  "timeZoneTips": "当下拉无所需区时，可手动输入IANA时区数据，例如America/Mexico_City"
+  "timeZoneTips": "当下拉无所需区时，可手动输入IANA时区数据，例如America/Mexico_City",
+  "amapKeyTips": "填写高德开放平台「Web服务」类型的API Key后，将直连高德官方天气接口，可获取实时湿度；留空则使用默认接口",
+  "showHumidityTips": "开启后在天气卡片中展示空气湿度，需配置高德API Key才可获取实况湿度"
 }

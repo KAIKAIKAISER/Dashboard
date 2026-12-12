@@ -20,12 +20,15 @@
           alt="weather icon"
         >
       </div>
-      <div class="weather-text-wrapper">
+      <div class="weather-text-wrapper" :class="{ 'has-humidity': showHumidityRow }">
         <div class="temperature">
           {{ temperature }}°
         </div>
         <div class="city">
           {{ cityName }} | {{ weatherText }}
+        </div>
+        <div v-if="showHumidityRow" class="humidity">
+          {{ $t('湿度') }} {{ humidity }}%
         </div>
       </div>
     </div>
@@ -58,53 +61,141 @@ export default defineComponent({
     const weatherIcon = ref(defaultIcon)
     const temperature = ref('24')
     const weatherText = ref('未知')
+    const humidity = ref('')
+    const showHumidityRow = computed(() => Boolean(props.componentSetting.showHumidity && humidity.value))
 
-    const getWeather = async () => {
+    const AMAP_API_BASE = 'https://restapi.amap.com/v3'
+    let requestToken = 0
+
+    const getAmapKey = () => (
+      typeof props.componentSetting.amapKey === 'string'
+        ? props.componentSetting.amapKey.trim()
+        : ''
+    )
+
+    const formatCityName = (name: string) => name.replace(/[市城区]/g, '')
+
+    const normalizeHumidity = (value: unknown) => {
+      if (typeof value === 'string' || typeof value === 'number') {
+        return String(value).trim()
+      }
+      return ''
+    }
+
+    const formatApiErrorDetail = (amapKey: string, err: unknown) => (
+      amapKey && err instanceof Error && err.message && err.message !== 'API error'
+        ? ` (${err.message})`
+        : ''
+    )
+
+    const getWeather = async (token = requestToken) => {
+      if (!adcode.value) return
+      const amapKey = getAmapKey()
       try {
-        const { status, lives } = await request({ url: `/tapi/amap/v3/weather/weatherInfo?extensions=base&city=${adcode.value}` })
-        if (status === '1') {
-          const { weather, temperature: _temperature } = lives[0]
+        const url = amapKey
+          ? `${AMAP_API_BASE}/weather/weatherInfo?extensions=base&city=${encodeURIComponent(adcode.value)}&key=${encodeURIComponent(amapKey)}`
+          : `/tapi/amap/v3/weather/weatherInfo?extensions=base&city=${encodeURIComponent(adcode.value)}`
+        const { status, lives, info } = await request({ url })
+        if (token !== requestToken) return
+        if (status === '1' && Array.isArray(lives) && lives.length > 0) {
+          const { weather, temperature: _temperature, humidity: _humidity } = lives[0]
           weatherIcon.value = getWeatherIconURL(weather, props.componentSetting.animationIcon)
           weatherText.value = weatherFormatter(weather)
           temperature.value = _temperature
+          humidity.value = normalizeHumidity(_humidity)
         } else {
-          throw new Error('API error')
+          throw new Error(info || 'API error')
         }
-      } catch {
-        ElNotification({ title: t('提示'), type: 'error', message: t('获取天气失败，请检查配置!') })
+      } catch (err) {
+        if (token !== requestToken) return
+        humidity.value = ''
+        const detail = formatApiErrorDetail(amapKey, err)
+        ElNotification({ title: t('提示'), type: 'error', message: `${t('获取天气失败，请检查配置!')}${detail}` })
       }
+    }
+
+    const fetchProxyIpInfo = async () => {
+      const { code, data } = await request({ url: '/tapi/ipInfo' })
+      if (code === 0 && data && data.city && data.city_id) {
+        return {
+          city: formatCityName(data.city),
+          adcode: String(data.city_id)
+        }
+      }
+      throw new Error('API error')
     }
 
     watch(() => [
       props.componentSetting.weatherMode,
       props.componentSetting.cityName,
-      props.componentSetting.animationIcon
+      props.componentSetting.animationIcon,
+      props.componentSetting.amapKey
     ], async () => {
+      const currentToken = ++requestToken
+      const amapKey = getAmapKey()
+      let cityResolved = false
       try {
         if (props.componentSetting.weatherMode === 1) {
-          const { code, data } = await request({ url: `/tapi/ipInfo` })
-          if (code === 0 && data) {
-            cityName.value = data.city.replace(/[市城区]/g, '')
-            adcode.value = data.city_id
+          if (amapKey) {
+            const ipRes = await request({ url: `${AMAP_API_BASE}/ip?key=${encodeURIComponent(amapKey)}` })
+            if (currentToken !== requestToken) return
+            if (ipRes.status === '0') {
+              throw new Error(ipRes.info || 'API error')
+            }
+            if (
+              ipRes.status === '1' &&
+              typeof ipRes.adcode === 'string' &&
+              ipRes.adcode.trim() &&
+              typeof ipRes.city === 'string' &&
+              ipRes.city.trim()
+            ) {
+              cityName.value = formatCityName(ipRes.city)
+              adcode.value = ipRes.adcode.trim()
+              cityResolved = true
+            } else {
+              const fallback = await fetchProxyIpInfo()
+              if (currentToken !== requestToken) return
+              cityName.value = fallback.city
+              adcode.value = fallback.adcode
+              cityResolved = true
+            }
           } else {
-            throw new Error('API error')
+            const proxyCity = await fetchProxyIpInfo()
+            if (currentToken !== requestToken) return
+            cityName.value = proxyCity.city
+            adcode.value = proxyCity.adcode
+            cityResolved = true
           }
         } else {
-          if (!props.componentSetting.cityName) return
-          const { status, districts } = await request({ url: `/tapi/amap/v3/config/district?keywords=${props.componentSetting.cityName}&subdistrict=0` })
-          if (status === '1' && districts.length > 0) {
-            const cityInfo = districts.find((item:any) => item.level === 'city')
-            const { adcode: _adcode, name } = cityInfo
-            cityName.value = name.replace(/[市城区]/g, '')
-            adcode.value = _adcode
+          const keyword = typeof props.componentSetting.cityName === 'string'
+            ? props.componentSetting.cityName.trim()
+            : ''
+          if (!keyword) return
+          const districtUrl = amapKey
+            ? `${AMAP_API_BASE}/config/district?keywords=${encodeURIComponent(keyword)}&subdistrict=0&key=${encodeURIComponent(amapKey)}`
+            : `/tapi/amap/v3/config/district?keywords=${encodeURIComponent(keyword)}&subdistrict=0`
+          const { status, districts, info } = await request({ url: districtUrl })
+          if (currentToken !== requestToken) return
+          if (status === '1' && Array.isArray(districts) && districts.length > 0) {
+            const cityInfo = districts.find((item: any) => item.level === 'city') || districts[0]
+            if (!cityInfo || !cityInfo.adcode || !cityInfo.name) {
+              throw new Error('API error')
+            }
+            cityName.value = formatCityName(cityInfo.name)
+            adcode.value = cityInfo.adcode
+            cityResolved = true
           } else {
-            throw new Error('API error')
+            throw new Error(info || 'API error')
           }
         }
-      } catch {
-        ElNotification({ title: t('提示'), type: 'error', message: t('无法识别出城市，请重新配置') })
+      } catch (err) {
+        if (currentToken !== requestToken) return
+        const detail = formatApiErrorDetail(amapKey, err)
+        ElNotification({ title: t('提示'), type: 'error', message: `${t('无法识别出城市，请重新配置')}${detail}` })
       }
-      getWeather()
+      if (cityResolved && currentToken === requestToken) {
+        getWeather(currentToken)
+      }
     }, {
       immediate: true
     })
@@ -117,7 +208,7 @@ export default defineComponent({
         window.clearInterval(timer)
         timer = null
       }
-      timer = window.setInterval(getWeather, refreshDuration)
+      timer = window.setInterval(() => getWeather(requestToken), refreshDuration)
     }
     watch(
       () => props.componentSetting.duration,
@@ -132,7 +223,9 @@ export default defineComponent({
       adcode,
       weatherIcon,
       weatherText,
-      temperature
+      temperature,
+      humidity,
+      showHumidityRow
     }
   }
 })
@@ -160,12 +253,28 @@ export default defineComponent({
     align-items: center;
     padding: 0.4em;
     justify-content: space-around;
+    &.has-humidity {
+      padding: 0.2em 0.4em;
+      .temperature {
+        font-size: 2.4em;
+        line-height: 1.05;
+      }
+      .city {
+        padding-right: 0;
+        line-height: 1.25;
+      }
+    }
     .temperature {
       font-size: 2.8em;
     }
     .city {
       font-size: 0.8em;
       padding-right: 0.8em;
+    }
+    .humidity {
+      font-size: 0.75em;
+      line-height: 1.25;
+      opacity: 0.9;
     }
   }
 }
